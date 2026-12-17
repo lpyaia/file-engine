@@ -1,0 +1,13 @@
+{
+  "files_processed": 40,
+  "total_transactions": 4000000,
+  "total_revenue_cents": 193176806605,
+  "revenue_by_category": {
+    "books": 5164025566,
+    "clothing": 13680808712,
+    "electronics": 84946683636,
+    "groceries": 5036697688,
+    "home": 50657626922,
+    "sports": 33690964081
+  }
+}
