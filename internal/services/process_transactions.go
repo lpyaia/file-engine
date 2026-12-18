@@ -12,50 +12,54 @@ import (
 
 type FileEngine struct{}
 
-func (fe FileEngine) ProcessFiles(files []string, channel chan domain.SalesTransactionsReport) {
-	report := domain.NewSalesTransactionsReport()
+// func (fe FileEngine) ProcessFiles(files []string, channel chan domain.SalesTransactionsReport) {
+// 	report := domain.NewSalesTransactionsReport()
 
-	for _, file := range files {
-		fe.processFile(file, &report)
-	}
+// 	for _, file := range files {
+// 		fe.processFile(file, &report)
+// 	}
 
-	channel <- report
-}
+// 	channel <- report
+// }
 
-func (fe FileEngine) processFile(file string, report *domain.SalesTransactionsReport) {
-	lineCount := 0
-	fp, err := os.Open(file)
-	if err != nil {
-		log.Fatal("Error reading the csv file.")
-	}
-
-	defer fp.Close()
-
-	csvReader := csv.NewReader(fp)
-
-	report.FilesProcessed++
-
-	for {
-		line, err := csvReader.Read()
-		lineCount++
-
-		if lineCount == 1 {
-			continue
-		}
-
+func (fe FileEngine) ProcessFile(reportsChannel chan domain.SalesTransactionsReport, filesChannel chan string) {
+	for file := range filesChannel {
+		report := domain.NewSalesTransactionsReport()
+		lineCount := 0
+		fp, err := os.Open(file)
 		if err != nil {
-			if err == io.EOF {
-				break
-			}
-
 			log.Fatal("Error reading the csv file.")
 		}
 
-		saleTransaction := convertCsvLineToSaleTransaction(line)
+		csvReader := csv.NewReader(fp)
+		report.FilesProcessed = 1
 
-		report.TotalTransactions++
-		report.TotalRevenueCents += saleTransaction.AmountCents
-		report.RevenueByCategory[saleTransaction.Category] += saleTransaction.AmountCents
+		for {
+			line, err := csvReader.Read()
+			lineCount++
+
+			if lineCount == 1 {
+				continue
+			}
+
+			if err != nil {
+				fp.Close()
+
+				if err == io.EOF {
+					break
+				}
+
+				log.Fatal("Error reading the csv file.")
+			}
+
+			saleTransaction := convertCsvLineToSaleTransaction(line)
+
+			report.TotalTransactions++
+			report.TotalRevenueCents += saleTransaction.AmountCents
+			report.RevenueByCategory[saleTransaction.Category] += saleTransaction.AmountCents
+		}
+
+		reportsChannel <- report
 	}
 }
 
@@ -70,10 +74,10 @@ func convertCsvLineToSaleTransaction(line []string) domain.SaleTransaction {
 	}
 }
 
-func (fe FileEngine) AggregateResults(reports []domain.SalesTransactionsReport) domain.SalesTransactionsReport {
+func (fe FileEngine) AggregateResults(reportsChannel <-chan domain.SalesTransactionsReport) domain.SalesTransactionsReport {
 	aggregatedResult := domain.NewSalesTransactionsReport()
 
-	for _, report := range reports {
+	for report := range reportsChannel {
 		aggregatedResult.FilesProcessed += report.FilesProcessed
 		aggregatedResult.TotalTransactions += report.TotalTransactions
 		aggregatedResult.TotalRevenueCents += report.TotalRevenueCents
