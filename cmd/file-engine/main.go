@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lpyaia/file-engine/internal/domain"
@@ -30,6 +31,9 @@ func main() {
 	reportsChannel := make(chan domain.SalesTransactionsReport, len(files))
 	filesChannel := make(chan string, len(files))
 
+	var wg sync.WaitGroup
+	wg.Add(workers)
+
 	for _, file := range files {
 		filesChannel <- file
 	}
@@ -37,12 +41,20 @@ func main() {
 	close(filesChannel)
 
 	for range workers {
-		go fe.ProcessFile(reportsChannel, filesChannel)
+		go func() {
+			defer wg.Done()
+			fe.ProcessFile(reportsChannel, filesChannel)
+		}()
 	}
 
-	aggregatedReport := fe.AggregateResults(reportsChannel, len(files))
-	fmt.Printf("Time elapsed: %d ms\n", time.Since(start).Milliseconds())
+	go func() {
+		wg.Wait()
+		close(reportsChannel)
+	}()
 
+	aggregatedReport := fe.AggregateResults(reportsChannel)
+
+	fmt.Printf("Time elapsed: %d ms\n", time.Since(start).Milliseconds())
 	writeJsonFile(directory, aggregatedReport)
 }
 
