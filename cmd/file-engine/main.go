@@ -5,7 +5,6 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"log"
-	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -22,37 +21,26 @@ const (
 )
 
 func main() {
-	start := time.Now()
+	fe := services.FileEngine{}
 
+	start := time.Now()
 	directory, workers, recursiveSearch := loadArgs()
 	files := loadCsvFiles(directory, recursiveSearch)
 
-	channel := make(chan domain.SalesTransactionsReport, workers)
-	reports := make([]domain.SalesTransactionsReport, workers)
+	reportsChannel := make(chan domain.SalesTransactionsReport, len(files))
+	filesChannel := make(chan string, len(files))
 
-	countFiles := len(files)
-	workers = int(math.Min(float64(countFiles), float64(workers)))
-	filesPerWorker := countFiles / workers
-	additionalFilesForTheLastWorker := countFiles % workers
-
-	fe := services.FileEngine{}
-
-	for i := 0; i < workers; i++ {
-		startIndex := i * filesPerWorker
-		endIndex := i*filesPerWorker + filesPerWorker
-
-		if i+1 == workers {
-			endIndex += additionalFilesForTheLastWorker
-		}
-
-		go fe.ProcessFiles(files[startIndex:endIndex], channel)
+	for _, file := range files {
+		filesChannel <- file
 	}
 
-	for i := range workers {
-		reports[i] = <-channel
+	close(filesChannel)
+
+	for range workers {
+		go fe.ProcessFile(reportsChannel, filesChannel)
 	}
 
-	aggregatedReport := fe.AggregateResults(reports)
+	aggregatedReport := fe.AggregateResults(reportsChannel, len(files))
 	fmt.Printf("Time elapsed: %d ms\n", time.Since(start).Milliseconds())
 
 	writeJsonFile(directory, aggregatedReport)
@@ -82,7 +70,7 @@ func loadArgs() (directory string, workers int, recursiveSearch bool) {
 	if value, ok := argMap[MAX_WORKERS]; ok {
 		var err error
 		workers, err = strconv.Atoi(value)
-		if err != nil {
+		if err != nil || workers < 1 {
 			log.Fatal("Invalid worker value")
 		}
 	}
